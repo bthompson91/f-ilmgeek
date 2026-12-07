@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a0a0a">
+<title>f/ebble — web light meter</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>f/ebble</h1>
+  <p class="tagline">Sunny 16 light meter for the web</p>
+</header>
+
+<nav class="tabs" role="tablist" aria-label="Light meter">
+  <button id="tab-weather" class="tab active" role="tab" aria-selected="true">Weather</button>
+  <button id="tab-camera" class="tab" role="tab" aria-selected="false">Camera</button>
+</nav>
+
+<main>
+  <!-- ============ Weather meter ============ -->
+  <section id="panel-weather" class="panel active" role="tabpanel" aria-labelledby="tab-weather">
+    <div class="readout">
+      <div class="big" id="w-fstop">f/16</div>
+      <div class="big" id="w-shutter">1/125</div>
+      <div class="sub"><span id="w-iso">ISO 100</span><span id="w-mode-tag" class="mode-tag"></span></div>
+    </div>
+    <div class="details">
+      <div class="line" id="w-cond">—</div>
+      <div class="line" id="w-sun">—</div>
+      <div class="line status" id="w-status">Getting your location…</div>
+    </div>
+    <div class="crossref" id="w-cam-ref"></div>
+    <button id="w-refresh" class="btn secondary">Refresh weather</button>
+  </section>
+
+  <!-- ============ Camera meter ============ -->
+  <section id="panel-camera" class="panel" role="tabpanel" aria-labelledby="tab-camera">
+    <div class="viewfinder">
+      <video id="cam-video" playsinline muted autoplay></video>
+      <div id="cam-placeholder" class="placeholder">Point the camera at your scene.<br>Tap “Use camera” to start the meter.</div>
+    </div>
+    <div class="cam-controls">
+      <button id="cam-start" class="btn">Use camera</button>
+      <button id="cam-stop" class="btn secondary" hidden>Stop camera</button>
+    </div>
+    <div class="error" id="cam-error" hidden></div>
+    <div class="readout">
+      <div class="big" id="c-fstop">f/16</div>
+      <div class="big" id="c-shutter">1/125</div>
+      <div class="sub"><span id="c-iso">ISO 100</span><span id="c-mode-tag" class="mode-tag"></span></div>
+    </div>
+    <div class="details">
+      <div class="line" id="cam-ev">EV — · luminance —</div>
+      <div class="line" id="cam-cal-line">Calibration <span id="cam-cal-val">0 EV</span></div>
+      <label class="slider-row">
+        <input type="range" id="cam-cal" min="-3" max="3" step="0.5" value="0">
+        <span class="slider-ends"><span>−3</span><span>+3 EV</span></span>
+      </label>
+    </div>
+    <p class="note">On iPhone/Safari this is an estimate: Safari gives the page no manual
+    exposure control, so the phone’s auto-exposure shifts the reading as the
+    scene changes. Use the calibration slider to tune it against a scene
+    you know — e.g. a sunlit wall should read about EV 15 at ISO 100.</p>
+    <div class="crossref" id="c-wx-ref"></div>
+  </section>
+
+  <!-- ============ Shared settings ============ -->
+  <section class="settings">
+    <h2>Settings</h2>
+
+    <label class="field">Film speed (ISO)
+      <select id="set-iso">
+        <option value="0">ISO 100</option>
+        <option value="1">ISO 200</option>
+        <option value="2">ISO 400</option>
+        <option value="3">ISO 800</option>
+        <option value="4">ISO 1600</option>
+      </select>
+    </label>
+
+    <fieldset class="field">
+      <legend>Exposure mode</legend>
+      <label class="radio"><input type="radio" name="mode" value="0" checked> Auto</label>
+      <label class="radio"><input type="radio" name="mode" value="1"> Aperture priority</label>
+      <label class="radio"><input type="radio" name="mode" value="2"> Shutter priority</label>
+    </fieldset>
+
+    <label class="field" id="set-aper-row" hidden>Aperture
+      <select id="set-aper">
+        <option value="0">f/1.4</option>
+        <option value="1">f/2</option>
+        <option value="2">f/2.8</option>
+        <option value="3">f/4</option>
+        <option value="4">f/5.6</option>
+        <option value="5" selected>f/8</option>
+        <option value="6">f/11</option>
+        <option value="7">f/16</option>
+        <option value="8">f/22</option>
+      </select>
+    </label>
+
+    <label class="field" id="set-shut-row" hidden>Shutter
+      <select id="set-shut">
+        <option value="0">1/4000</option>
+        <option value="1">1/2000</option>
+        <option value="2">1/1000</option>
+        <option value="3">1/500</option>
+        <option value="4">1/250</option>
+        <option value="5" selected>1/125</option>
+        <option value="6">1/60</option>
+        <option value="7">1/30</option>
+        <option value="8">1/15</option>
+        <option value="9">1/8</option>
+        <option value="10">1/4</option>
+        <option value="11">1/2</option>
+        <option value="12">1s</option>
+        <option value="13">2s</option>
+        <option value="14">4s</option>
+        <option value="15">8s</option>
+        <option value="16">15s</option>
+        <option value="17">30s</option>
+      </select>
+    </label>
+
+    <h3>F-stop limits</h3>
+    <label class="field">Widest aperture
+      <select id="set-fmin">
+        <option value="0" selected>f/1.4</option>
+        <option value="1">f/2</option>
+        <option value="2">f/2.8</option>
+        <option value="3">f/4</option>
+        <option value="4">f/5.6</option>
+        <option value="5">f/8</option>
+        <option value="6">f/11</option>
+        <option value="7">f/16</option>
+        <option value="8">f/22</option>
+      </select>
+    </label>
+    <label class="field">Narrowest aperture
+      <select id="set-fmax">
+        <option value="0">f/1.4</option>
+        <option value="1">f/2</option>
+        <option value="2">f/2.8</option>
+        <option value="3">f/4</option>
+        <option value="4">f/5.6</option>
+        <option value="5">f/8</option>
+        <option value="6">f/11</option>
+        <option value="7">f/16</option>
+        <option value="8" selected>f/22</option>
+      </select>
+    </label>
+
+    <h3>Shutter limits</h3>
+    <label class="field">Slowest shutter
+      <select id="set-tslow">
+        <option value="0">1/4000</option>
+        <option value="1">1/2000</option>
+        <option value="2">1/1000</option>
+        <option value="3">1/500</option>
+        <option value="4">1/250</option>
+        <option value="5">1/125</option>
+        <option value="6">1/60</option>
+        <option value="7">1/30</option>
+        <option value="8">1/15</option>
+        <option value="9">1/8</option>
+        <option value="10">1/4</option>
+        <option value="11">1/2</option>
+        <option value="12">1s</option>
+        <option value="13">2s</option>
+        <option value="14">4s</option>
+        <option value="15">8s</option>
+        <option value="16">15s</option>
+        <option value="17" selected>30s</option>
+      </select>
+    </label>
+    <label class="field">Fastest shutter
+      <select id="set-tfast">
+        <option value="0" selected>1/4000</option>
+        <option value="1">1/2000</option>
+        <option value="2">1/1000</option>
+        <option value="3">1/500</option>
+        <option value="4">1/250</option>
+        <option value="5">1/125</option>
+        <option value="6">1/60</option>
+        <option value="7">1/30</option>
+        <option value="8">1/15</option>
+        <option value="9">1/8</option>
+        <option value="10">1/4</option>
+        <option value="11">1/2</option>
+        <option value="12">1s</option>
+        <option value="13">2s</option>
+        <option value="14">4s</option>
+        <option value="15">8s</option>
+        <option value="16">15s</option>
+        <option value="17">30s</option>
+      </select>
+    </label>
+    <p class="note">Limits apply to the shutter or aperture the app picks for
+    you, not to a locked value.</p>
+  </section>
+</main>
+
+<footer>
+  <p>Companion to the <a href="https://apps.repebble.com/a2cbbfe1528a4652a375f7b4">f/ebble</a>
+  Pebble watchface. Weather from <a href="https://open-meteo.com/">Open-Meteo</a>.
+  Nothing leaves your device except the weather request.</p>
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>
