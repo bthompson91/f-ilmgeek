@@ -202,8 +202,27 @@ header h1::after {
 }
 .placeholder[hidden] { display: none; }
 
-.cam-controls { display: flex; gap: 10px; flex-wrap: wrap; }
-.cam-controls .btn { flex: 1; min-width: 100px; }
+/* Four camera buttons, equal sizes — a 2x2 grid. */
+.cam-controls {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-auto-rows: 1fr;
+  gap: 10px;
+  margin-top: 16px;
+}
+.cam-controls .btn {
+  width: 100%;
+  min-height: 64px;
+  margin-top: 0;
+  padding: 12px 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+/* Before the camera starts only "Use camera" is visible — let it span
+   the full row instead of sitting in one half. */
+.cam-controls:has(#cam-stop[hidden]) #cam-start { grid-column: 1 / -1; }
 
 .error {
   margin-top: 14px;
