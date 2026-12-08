@@ -13,76 +13,54 @@
   <p class="tagline">Sunny 16 light meter for the web</p>
 </header>
 
-<nav class="tabs" role="tablist" aria-label="Light meter">
-  <button id="tab-weather" class="tab active" role="tab" aria-selected="true">Weather</button>
-  <button id="tab-camera" class="tab" role="tab" aria-selected="false">Camera</button>
-</nav>
-
 <main>
-  <!-- ============ Weather meter ============ -->
-  <section id="panel-weather" class="panel active" role="tabpanel" aria-labelledby="tab-weather">
-    <div class="readout">
-      <div class="big" id="w-fstop">f/16</div>
-      <div class="big" id="w-shutter">1/125</div>
-      <div class="sub"><span id="w-iso">ISO 100</span><span id="w-mode-tag" class="mode-tag"></span></div>
-    </div>
-    <div class="details">
-      <div class="line" id="w-cond">—</div>
-      <div class="line" id="w-sun">—</div>
-      <div class="line status" id="w-status">Getting your location…</div>
-    </div>
-    <div class="crossref" id="w-cam-ref"></div>
-    <button id="w-refresh" class="btn secondary">Refresh weather</button>
-  </section>
-
-  <!-- ============ Camera meter ============ -->
-  <section id="panel-camera" class="panel" role="tabpanel" aria-labelledby="tab-camera">
-    <div class="viewfinder">
-      <video id="cam-video" playsinline muted autoplay></video>
-      <div id="cam-placeholder" class="placeholder">Point the camera at your scene.<br>Tap “Use camera” to start the meter.</div>
-    </div>
-    <div class="cam-controls">
-      <button id="cam-start" class="btn">Use camera</button>
-      <button id="cam-stop" class="btn secondary" hidden>Stop camera</button>
-      <button id="cam-photo" class="btn secondary" hidden>Meter with photo</button>
-      <button id="cam-poll" class="btn secondary" hidden>Poll: off</button>
-    </div>
-    <div class="error" id="cam-error" hidden></div>
-    <div class="readout">
-      <div class="big" id="c-fstop">f/16</div>
-      <div class="big" id="c-shutter">1/125</div>
-      <div class="sub"><span id="c-iso">ISO 100</span><span id="c-mode-tag" class="mode-tag"></span></div>
-    </div>
-    <div class="details">
-      <div class="line" id="cam-ev">EV — · luminance —</div>
-      <div class="line" id="cam-cal-line">Calibration <span id="cam-cal-val">0 EV</span></div>
-      <label class="slider-row">
-        <input type="range" id="cam-cal" min="-3" max="3" step="0.5" value="0">
-        <span class="slider-ends"><span>−3</span><span>+3 EV</span></span>
-      </label>
-    </div>
-    <div class="photo-meter" id="photo-block" hidden>
-      <h3>Photo meter — true reading</h3>
+  <div class="meters">
+    <!-- ============ Sunny 16 Rule ============ -->
+    <section class="meter-panel" aria-label="Sunny 16 Rule">
+      <h2>Sunny 16 Rule</h2>
       <div class="readout">
-        <div class="big" id="p-fstop">f/16</div>
-        <div class="big" id="p-shutter">1/125</div>
-        <div class="sub"><span id="p-iso">ISO 100</span><span id="p-mode-tag" class="mode-tag"></span></div>
+        <div class="big" id="w-fstop">f/16</div>
+        <div class="big" id="w-shutter">1/125</div>
+        <div class="sub"><span id="w-iso">ISO 100</span><span id="w-mode-tag" class="mode-tag"></span></div>
       </div>
       <div class="details">
-        <div class="line" id="p-raw">—</div>
-        <div class="line" id="p-ev">—</div>
+        <div class="line" id="w-cond">—</div>
+        <div class="line" id="w-sun">—</div>
+        <div class="line status" id="w-status">Getting your location…</div>
       </div>
-    </div>
-    <div class="error" id="photo-error" hidden></div>
-    <p class="note">On iPhone/Safari the live meter above is an estimate: Safari gives the page no manual
-    exposure control, so the phone’s auto-exposure shifts the reading as the
-    scene changes. Use the calibration slider to tune it against a scene
-    you know — e.g. a sunlit wall should read about EV 15 at ISO 100. The
-    photo meter is different: it takes a still photo and reads the shutter,
-    aperture and ISO the camera actually used from the photo’s EXIF data, so
-    it is a true reading, not an estimate.</p>
-    <div class="crossref" id="c-wx-ref"></div>
-  </section>
+      <button id="w-refresh" class="btn secondary">Refresh weather</button>
+    </section>
+
+    <!-- ============ Camera EXIF ============ -->
+    <section class="meter-panel" aria-label="Camera EXIF">
+      <h2>Camera EXIF</h2>
+      <div class="viewfinder">
+        <video id="cam-video" playsinline muted autoplay></video>
+        <div id="cam-placeholder" class="placeholder">Point the camera at your scene.<br>Tap “Use camera” to start.</div>
+      </div>
+      <div class="cam-controls">
+        <button id="cam-start" class="btn">Use camera</button>
+        <button id="cam-stop" class="btn secondary" hidden>Stop camera</button>
+        <button id="cam-photo" class="btn secondary" hidden>Meter with photo</button>
+        <button id="cam-poll" class="btn secondary" hidden>Poll: off</button>
+      </div>
+      <div class="error" id="cam-error" hidden></div>
+      <div class="prompt" id="p-prompt">Start the camera and tap “Meter with photo”.</div>
+      <div id="p-readout" hidden>
+        <div class="readout">
+          <div class="big" id="p-fstop">f/16</div>
+          <div class="big" id="p-shutter">1/125</div>
+          <div class="sub"><span id="p-iso">ISO 100</span><span id="p-mode-tag" class="mode-tag"></span></div>
+        </div>
+        <div class="details">
+          <div class="line" id="p-raw">—</div>
+          <div class="line" id="p-ev">—</div>
+        </div>
+      </div>
+      <div class="error" id="photo-error" hidden></div>
+      <p class="note">A true reading: the photo meter takes a still and reads the shutter, aperture and ISO the camera actually used from the photo’s EXIF data.</p>
+    </section>
+  </div>
 
   <!-- ============ Shared settings ============ -->
   <section class="settings">

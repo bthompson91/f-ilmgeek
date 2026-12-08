@@ -35,8 +35,7 @@ var DEFAULTS = {
   fminIdx: 0,   // widest aperture allowed (default f/1.4)
   fmaxIdx: 8,   // narrowest aperture allowed (default f/22)
   tslowIdx: 17, // slowest shutter allowed (default 30s)
-  tfastIdx: 0,  // fastest shutter allowed (default 1/4000)
-  cal: 0        // camera calibration offset, -3..+3 EV
+  tfastIdx: 0   // fastest shutter allowed (default 1/4000)
 };
 var settings = loadSettings();
 
@@ -69,8 +68,6 @@ function validateSettings(s) {
   s.fmaxIdx = num(s.fmaxIdx, 0, 8, 8);
   s.tslowIdx = num(s.tslowIdx, 0, 17, 17);
   s.tfastIdx = num(s.tfastIdx, 0, 17, 0);
-  s.cal = parseFloat(s.cal);
-  if (isNaN(s.cal) || s.cal < -3 || s.cal > 3) { s.cal = 0; }
   // A flipped min/max just means they were picked in the other order.
   if (s.fminIdx > s.fmaxIdx) { var t = s.fminIdx; s.fminIdx = s.fmaxIdx; s.fmaxIdx = t; }
   if (s.tfastIdx > s.tslowIdx) { var u = s.tfastIdx; s.tfastIdx = s.tslowIdx; s.tslowIdx = u; }
@@ -174,7 +171,7 @@ function resolveExposure(ev10, autoFIdx, s) {
   return { fIdx: fIdx, tIdx: tIdx };
 }
 
-// Weather meter: ev10 from the condition's base f-stop, Auto uses it.
+// Sunny 16 Rule figure: ev10 from the condition's base f-stop, Auto uses it.
 function weatherExposure(cond) {
   var ev10 = F_STOPS[cond.fIdx] + ISO_STOPS[settings.isoIdx];
   return resolveExposure(ev10, cond.fIdx, settings);
@@ -280,90 +277,10 @@ function renderWeather() {
   var status = 'Updated ' + formatTime(weather.updatedAt);
   if (weather.fallback) { status += ' · Melbourne (location unavailable)'; }
   setStatus(status);
-  // Cross-reference for comparison with the camera meter.
-  var cam = cameraReading;
-  var ref = document.getElementById('w-cam-ref');
-  if (ref) {
-    ref.textContent = cam ? ('Camera says f/' + F_LABELS[cam.fIdx] + ' ' + SHUTTERS[cam.tIdx].label +
-      ' · EV ' + cam.ev100.toFixed(1)) : '';
-  }
 }
 
-// ---------- Camera meter ----------
-var CAM_CAL = 17.2; // luminance-to-EV constant: an average sRGB luma of
-// 128 (a typical sunlit scene) reads EV 15 at ISO 100. See README.
+// ---------- Camera ----------
 var cameraStream = null;
-var cameraTimer = null;
-var cameraReading = null; // { ev100, fIdx, tIdx, luma }
-var camCanvas = null, camCtx = null;
-
-function srgbToLinear(v) {
-  // v in 0..1 -> linear light.
-  return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
-}
-
-// Average linear Rec. 709 luma (0..1) of a video frame, sampled from a
-// small offscreen canvas. Returns null when nothing is ready.
-function sampleLuma(video) {
-  if (!video.videoWidth || !video.videoHeight) { return null; }
-  if (!camCanvas) {
-    camCanvas = document.createElement('canvas');
-    camCanvas.width = 160;
-    camCanvas.height = 120;
-    camCtx = camCanvas.getContext('2d', { willReadFrequently: true });
-  }
-  camCtx.drawImage(video, 0, 0, camCanvas.width, camCanvas.height);
-  var data;
-  try {
-    data = camCtx.getImageData(0, 0, camCanvas.width, camCanvas.height).data;
-  } catch (e) { return null; }
-  var sum = 0, n = 0;
-  // Every 4th pixel is plenty for an average and keeps it cheap.
-  for (var i = 0; i < data.length; i += 16) {
-    var r = srgbToLinear(data[i] / 255);
-    var g = srgbToLinear(data[i + 1] / 255);
-    var b = srgbToLinear(data[i + 2] / 255);
-    sum += 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    n++;
-  }
-  if (!n) { return null; }
-  return sum / n;
-}
-
-function meterCamera() {
-  var video = document.getElementById('cam-video');
-  var luma = sampleLuma(video);
-  if (luma === null || luma <= 0) { return; }
-  // EV at ISO 100 from the measured luminance, plus the user's
-  // calibration offset. Clamped to a sane range so a black frame
-  // doesn't run away to -infinity.
-  var ev100 = Math.log2(luma) + CAM_CAL + settings.cal;
-  ev100 = clamp(ev100, -6, 22);
-  // ev10 at the chosen ISO: 10*EV100 + 10*log2(ISO/100).
-  var ev10 = 10 * ev100 + (ISO_STOPS[settings.isoIdx] - ISO_STOPS[0]);
-  var exp = resolveExposure(ev10, null, settings);
-  cameraReading = { ev100: ev100, fIdx: exp.fIdx, tIdx: exp.tIdx, luma: luma };
-  renderCamera();
-}
-
-function renderCamera() {
-  if (!cameraReading) { return; }
-  setText('c-fstop', 'f/' + F_LABELS[cameraReading.fIdx]);
-  setText('c-shutter', SHUTTERS[cameraReading.tIdx].label);
-  setText('c-iso', 'ISO ' + ISO_LABELS[settings.isoIdx]);
-  setText('c-mode-tag', settings.mode === 1 ? 'Av' : (settings.mode === 2 ? 'Tv' : ''));
-  setText('cam-ev', 'EV ' + cameraReading.ev100.toFixed(1) +
-    ' · luminance ' + Math.round(cameraReading.luma * 255));
-  // Cross-reference for comparison with the weather meter.
-  var ref = document.getElementById('c-wx-ref');
-  if (ref && weather) {
-    var cond = condition(weather.wcode, weather.cloud, weather.isDay,
-      weather.sunrise, weather.sunset, nowMinutes());
-    var exp = weatherExposure(cond);
-    ref.textContent = 'Weather says f/' + F_LABELS[exp.fIdx] + ' ' +
-      SHUTTERS[exp.tIdx].label + ' · ' + cond.label;
-  }
-}
 
 function showCamError(msg) {
   var el = document.getElementById('cam-error');
@@ -380,7 +297,7 @@ function hideCamError() {
 function startCamera() {
   hideCamError();
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    showCamError('This browser can’t open the camera here. Camera access needs a secure page (https or localhost) and a browser with getUserMedia — use the Weather meter instead.');
+    showCamError('This browser can’t open the camera here. Camera access needs a secure page (https or localhost) and a browser with getUserMedia — use the Sunny 16 Rule figure instead.');
     return;
   }
   var constraints = { audio: false, video: { facingMode: 'environment' } };
@@ -395,8 +312,6 @@ function startCamera() {
     document.getElementById('cam-photo').hidden = false;
     document.getElementById('cam-poll').hidden = false;
     updatePollButton();
-    cameraTimer = setInterval(meterCamera, 500);
-    meterCamera();
   }).catch(function (err) {
     var msg;
     if (err && err.name === 'NotAllowedError') {
@@ -408,7 +323,7 @@ function startCamera() {
     } else if (err && err.name === 'OverconstrainedError') {
       msg = 'No rear camera is available on this device.';
     } else {
-      msg = 'Couldn’t start the camera (' + (err && err.name ? err.name : 'unknown error') + '). Use the Weather meter instead.';
+      msg = 'Couldn’t start the camera (' + (err && err.name ? err.name : 'unknown error') + '). Use the Sunny 16 Rule figure instead.';
     }
     showCamError(msg);
   });
@@ -416,7 +331,6 @@ function startCamera() {
 
 function stopCamera() {
   stopPhotoPolling();
-  if (cameraTimer) { clearInterval(cameraTimer); cameraTimer = null; }
   if (cameraStream) {
     cameraStream.getTracks().forEach(function (track) { track.stop(); });
     cameraStream = null;
@@ -430,18 +344,16 @@ function stopCamera() {
   document.getElementById('cam-photo').hidden = true;
   document.getElementById('cam-poll').hidden = true;
   photoReading = null;
-  document.getElementById('photo-block').hidden = true;
+  document.getElementById('p-prompt').hidden = false;
+  document.getElementById('p-readout').hidden = true;
   hidePhotoError();
-  setText('cam-ev', 'EV — · luminance —');
-  var ref = document.getElementById('c-wx-ref');
-  if (ref) { ref.textContent = ''; }
 }
 
 // ---------- Photo meter (ImageCapture + EXIF) ----------
 // A true reading: take a still photo and read the exposure the camera
 // itself used (shutter, aperture, ISO) from the JPEG's EXIF data.
-// Needs ImageCapture (iOS 18.4+). The live meter above is an estimate;
-// this one measures what the camera actually did.
+// Needs ImageCapture (iOS 18.4+). This is the figure the Camera EXIF
+// panel shows; there is no live estimate meter any more.
 var photoReading = null; // { ev100, fNumber, exposureTime, iso }
 
 // --- Minimal EXIF reader (no libraries) ---
@@ -574,7 +486,8 @@ function renderPhoto() {
   // (ISO, mode, limits) re-computes the figure.
   var ev10 = 10 * photoReading.ev100 + (ISO_STOPS[settings.isoIdx] - ISO_STOPS[0]);
   var exp = resolveExposure(ev10, null, settings);
-  document.getElementById('photo-block').hidden = false;
+  document.getElementById('p-prompt').hidden = true;
+  document.getElementById('p-readout').hidden = false;
   setText('p-fstop', 'f/' + F_LABELS[exp.fIdx]);
   setText('p-shutter', SHUTTERS[exp.tIdx].label);
   setText('p-iso', 'ISO ' + ISO_LABELS[settings.isoIdx]);
@@ -618,18 +531,18 @@ function doPhotoCapture() {
     return Promise.resolve('camera-gone');
   }
   if (typeof ImageCapture === 'undefined') {
-    showPhotoError('Photo metering isn’t supported in this browser — it needs ImageCapture (iOS 18.4 or later, or another browser with ImageCapture). The live camera meter above still works.');
+    showPhotoError('Photo metering isn’t supported in this browser — it needs ImageCapture (iOS 18.4 or later, or another browser with ImageCapture). The Sunny 16 Rule figure still works.');
     return Promise.resolve('error');
   }
   var capture;
   try {
     capture = new ImageCapture(tracks[0]);
   } catch (e) {
-    showPhotoError('Couldn’t open the photo capture (' + e.message + '). The live camera meter above still works.');
+    showPhotoError('Couldn’t open the photo capture (' + e.message + '). The Sunny 16 Rule figure still works.');
     return Promise.resolve('error');
   }
   if (typeof capture.takePhoto !== 'function') {
-    showPhotoError('Photo metering isn’t supported in this browser — it needs ImageCapture (iOS 18.4 or later, or another browser with ImageCapture). The live camera meter above still works.');
+    showPhotoError('Photo metering isn’t supported in this browser — it needs ImageCapture (iOS 18.4 or later, or another browser with ImageCapture). The Sunny 16 Rule figure still works.');
     return Promise.resolve('error');
   }
   hidePhotoError();
@@ -645,7 +558,7 @@ function doPhotoCapture() {
       }
       var exp = parseExifExposure(buf);
       if (!exp) {
-        showPhotoError('The photo had no usable exposure data — the camera didn’t record shutter, aperture or ISO in it. Try again, or use the live camera meter above.');
+        showPhotoError('The photo had no usable exposure data — the camera didn’t record shutter, aperture or ISO in it. Try again, or use the Sunny 16 Rule figure.');
         return 'error';
       }
       var ev100 = clamp(ev100FromExposure(exp.fNumber, exp.exposureTime, exp.iso), -6, 22);
@@ -665,7 +578,7 @@ function doPhotoCapture() {
       } else if (err && (err.name === 'NotFoundError' || err.name === 'NotReadableError')) {
         msg = 'The camera is no longer available. Start it again and retry.';
       } else {
-        msg = 'Couldn’t take the photo (' + (err && err.name ? err.name : 'unknown error') + '). The live camera meter above still works.';
+        msg = 'Couldn’t take the photo (' + (err && err.name ? err.name : 'unknown error') + '). The Sunny 16 Rule figure still works.';
       }
       showPhotoError(msg);
       return 'error';
@@ -737,18 +650,6 @@ function togglePhotoPoll() {
   if (photoPolling) { stopPhotoPolling(); } else { startPhotoPolling(); }
 }
 
-// ---------- Tabs ----------
-function showTab(which) {
-  var wx = which === 'weather';
-  document.getElementById('tab-weather').classList.toggle('active', wx);
-  document.getElementById('tab-camera').classList.toggle('active', !wx);
-  document.getElementById('tab-weather').setAttribute('aria-selected', wx ? 'true' : 'false');
-  document.getElementById('tab-camera').setAttribute('aria-selected', wx ? 'false' : 'true');
-  document.getElementById('panel-weather').classList.toggle('active', wx);
-  document.getElementById('panel-camera').classList.toggle('active', !wx);
-  if (!wx) { renderCamera(); }
-}
-
 // ---------- Settings UI ----------
 function setText(id, text) {
   var el = document.getElementById(id);
@@ -790,16 +691,6 @@ function bindSettings() {
   bindLimit('set-fmax', 'fmaxIdx');
   bindLimit('set-tslow', 'tslowIdx');
   bindLimit('set-tfast', 'tfastIdx');
-
-  var cal = document.getElementById('cam-cal');
-  cal.value = String(settings.cal);
-  setText('cam-cal-val', fmtCal(settings.cal));
-  cal.addEventListener('input', function () {
-    settings.cal = parseFloat(cal.value) || 0;
-    setText('cam-cal-val', fmtCal(settings.cal));
-    saveSettings();
-    if (cameraStream) { meterCamera(); }
-  });
 }
 
 function bindLimit(id, key) {
@@ -817,12 +708,6 @@ function bindLimit(id, key) {
   });
 }
 
-function fmtCal(v) {
-  if (v > 0) { return '+' + v + ' EV'; }
-  if (v < 0) { return v + ' EV'; }
-  return '0 EV';
-}
-
 function syncModeRows() {
   document.getElementById('set-aper-row').hidden = (settings.mode !== 1);
   document.getElementById('set-shut-row').hidden = (settings.mode !== 2);
@@ -830,13 +715,10 @@ function syncModeRows() {
 
 function renderAll() {
   renderWeather();
-  if (cameraStream) { meterCamera(); } else { renderCamera(); }
   renderPhoto();
 }
 
 // ---------- Init ----------
-document.getElementById('tab-weather').addEventListener('click', function () { showTab('weather'); });
-document.getElementById('tab-camera').addEventListener('click', function () { showTab('camera'); });
 document.getElementById('w-refresh').addEventListener('click', function () { fetchWeather(); });
 document.getElementById('cam-start').addEventListener('click', startCamera);
 document.getElementById('cam-stop').addEventListener('click', stopCamera);
