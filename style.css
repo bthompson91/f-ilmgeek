@@ -209,10 +209,13 @@ header h1::after {
 }
 .placeholder[hidden] { display: none; }
 
-/* Four camera buttons, equal sizes — a 2x2 grid. All four are always
-   visible; which ones apply is shown with disabled, never hidden. */.cam-controls {
+/* Four camera buttons, equal sizes — a single row of four. All four
+   are always visible; which ones apply is shown with disabled, never
+   hidden. Each button is a quarter of the row, so the labels wrap to
+   two lines at 14px and the shared row height keeps them equal. */
+.cam-controls {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(4, 1fr);
   grid-auto-rows: 1fr;
   gap: 10px;
   margin-top: 16px;
@@ -221,7 +224,9 @@ header h1::after {
   width: 100%;
   min-height: 64px;
   margin-top: 0;
-  padding: 12px 8px;
+  padding: 12px 4px;
+  font-size: 14px;
+  line-height: 1.25;
   display: flex;
   align-items: center;
   justify-content: center;

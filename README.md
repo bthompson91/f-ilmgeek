@@ -61,8 +61,8 @@ Tap **Use camera**. The page opens the rear camera (`facingMode:
 environment`) so you can aim the photo, then tap **Meter with
 photo**. The preview is full width, below the two figures, with the
 camera controls under it. All four camera buttons (Use camera, Stop
-camera, Meter with photo, Poll) are always visible in a 2×2 grid, all
-the same size; the ones that don't apply right now are greyed out —
+camera, Meter with photo, Poll) are always visible in a single row of
+four, all the same size; the ones that don't apply right now are greyed out —
 Use camera while the camera runs, the other three while it is
 stopped. The Camera EXIF figure slot is already at
 the top of its panel before any photo is taken, aligned with the

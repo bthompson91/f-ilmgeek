@@ -289,8 +289,8 @@ function cameraRunning() {
   return !!(tracks && tracks.length && tracks[0].readyState !== 'ended');
 }
 
-// All four camera buttons are always visible in the 2x2 grid; which
-// ones apply is shown with disabled, never hidden. Camera stopped:
+// All four camera buttons are always visible in a single row of four;
+// which ones apply is shown with disabled, never hidden. Camera stopped:
 // only Use camera is enabled. Camera running: Use camera is disabled
 // and the other three are enabled.
 function syncCameraButtons() {
