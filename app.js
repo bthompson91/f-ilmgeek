@@ -331,6 +331,7 @@ function startCamera() {
 
 function stopCamera() {
   stopPhotoPolling();
+  photoCaptureQueue = 0; // cancel presses queued while a capture ran
   if (cameraStream) {
     cameraStream.getTracks().forEach(function (track) { track.stop(); });
     cameraStream = null;
@@ -513,18 +514,90 @@ function blobToArrayBuffer(blob) {
 // Each poll is a full photo capture, so this is a slow poll, not a
 // smooth live feed. The interval is fixed.
 var PHOTO_POLL_MS = 3000;
+// Safety timeout for a single takePhoto: a capture that hangs must
+// not block later presses forever.
+var PHOTO_CAPTURE_TIMEOUT_MS = 10000;
+// Delay before retrying a failed takePhoto once.
+var PHOTO_RETRY_DELAY_MS = 500;
 var photoPollTimer = null; // interval id while polling, else null
 var photoPolling = false;
-var photoCaptureInFlight = false;
+var photoCaptureInFlight = false; // a capture attempt is currently running
+var photoCaptureQueue = 0;        // one-shot presses waiting for their turn
 
-// One photo capture + EXIF read. Resolves to 'ok' (reading updated),
-// 'error' (message already shown), 'skipped' (a capture was already
-// running), 'no-camera' (no stream) or 'camera-gone' (track ended).
-// Never throws. The caller reports 'no-camera' / 'camera-gone';
-// every other failure is shown here, identically for one-shot and
-// poll, so polling can keep going after a transient failure.
-function doPhotoCapture() {
-  if (photoCaptureInFlight) { return Promise.resolve('skipped'); }
+// Race a promise against a timeout. If the promise does not settle
+// within ms, reject with a TimeoutError. The clearTimeout is guarded:
+// some hosts (and the test harness) may not provide it.
+function withTimeout(promise, ms, label) {
+  return new Promise(function (resolve, reject) {
+    var settled = false;
+    var timer = setTimeout(function () {
+      if (!settled) {
+        settled = true;
+        var err = new Error(label || 'timed out');
+        err.name = 'TimeoutError';
+        reject(err);
+      }
+    }, ms);
+    promise.then(function (v) {
+      if (!settled) {
+        settled = true;
+        if (typeof clearTimeout === 'function') { clearTimeout(timer); }
+        resolve(v);
+      }
+    }, function (e) {
+      if (!settled) {
+        settled = true;
+        if (typeof clearTimeout === 'function') { clearTimeout(timer); }
+        reject(e);
+      }
+    });
+  });
+}
+
+// Take one photo, with a safety timeout. A fresh ImageCapture is
+// created from the live track on every call, so a stale instance can
+// never poison a capture or a retry. Resolves with the photo blob, or
+// rejects (TimeoutError if the camera never responds). Never returns
+// a promise that hangs forever.
+function takeOnePhoto() {
+  var live = cameraStream ? cameraStream.getVideoTracks() : null;
+  if (!live || !live.length || live[0].readyState === 'ended') {
+    var gone = new Error('camera gone');
+    gone.name = 'CameraGone';
+    return Promise.reject(gone);
+  }
+  if (typeof ImageCapture === 'undefined') {
+    return Promise.reject(new Error('ImageCapture unavailable'));
+  }
+  var capture;
+  try {
+    capture = new ImageCapture(live[0]);
+  } catch (e) {
+    return Promise.reject(e);
+  }
+  if (typeof capture.takePhoto !== 'function') {
+    return Promise.reject(new Error('takePhoto not supported'));
+  }
+  var p;
+  try {
+    p = capture.takePhoto();
+  } catch (e) {
+    return Promise.reject(e);
+  }
+  if (!p || typeof p.then !== 'function') {
+    return Promise.reject(new Error('takePhoto did not return a promise'));
+  }
+  return withTimeout(p, PHOTO_CAPTURE_TIMEOUT_MS, 'takePhoto timed out');
+}
+
+// One capture attempt: take a photo (retrying once after a short
+// delay for a transient failure, e.g. the camera being busy), read
+// its EXIF, and update the reading. Resolves to 'ok' (reading
+// updated), 'error' (message already shown), 'no-camera' (no stream)
+// or 'camera-gone' (track ended). Never rejects and never throws:
+// a failed attempt is a status, not an exception, so the in-flight
+// flag is always cleared by the caller.
+function doPhotoCaptureAttempt() {
   if (!cameraStream) { return Promise.resolve('no-camera'); }
   var tracks = cameraStream.getVideoTracks();
   if (!tracks || !tracks.length || tracks[0].readyState === 'ended') {
@@ -534,20 +607,16 @@ function doPhotoCapture() {
     showPhotoError('Photo metering isn’t supported in this browser — it needs ImageCapture (iOS 18.4 or later, or another browser with ImageCapture). The Sunny 16 Rule figure still works.');
     return Promise.resolve('error');
   }
-  var capture;
-  try {
-    capture = new ImageCapture(tracks[0]);
-  } catch (e) {
-    showPhotoError('Couldn’t open the photo capture (' + e.message + '). The Sunny 16 Rule figure still works.');
-    return Promise.resolve('error');
-  }
-  if (typeof capture.takePhoto !== 'function') {
-    showPhotoError('Photo metering isn’t supported in this browser — it needs ImageCapture (iOS 18.4 or later, or another browser with ImageCapture). The Sunny 16 Rule figure still works.');
-    return Promise.resolve('error');
-  }
   hidePhotoError();
-  photoCaptureInFlight = true;
-  return capture.takePhoto()
+  // One attempt, plus a single retry for a transient failure. A
+  // permission denial is not retried (it will not succeed), and a
+  // camera that is gone is not retried either.
+  return takeOnePhoto()
+    .catch(function (err) {
+      if (err && (err.name === 'CameraGone' || err.name === 'NotAllowedError')) { throw err; }
+      return new Promise(function (resolve) { setTimeout(resolve, PHOTO_RETRY_DELAY_MS); })
+        .then(takeOnePhoto);
+    })
     .then(function (blob) { return blobToArrayBuffer(blob); })
     .then(function (buf) {
       // The camera may have stopped while the photo was in flight;
@@ -572,36 +641,104 @@ function doPhotoCapture() {
       return 'ok';
     })
     .catch(function (err) {
+      if (err && err.name === 'CameraGone') { return 'camera-gone'; }
       var msg;
       if (err && err.name === 'NotAllowedError') {
         msg = 'The photo couldn’t be taken — camera access was denied. Allow camera access and try again.';
       } else if (err && (err.name === 'NotFoundError' || err.name === 'NotReadableError')) {
         msg = 'The camera is no longer available. Start it again and retry.';
+      } else if (err && err.name === 'TimeoutError') {
+        msg = 'The camera didn’t respond in time. Try again — the Sunny 16 Rule figure still works.';
       } else {
         msg = 'Couldn’t take the photo (' + (err && err.name ? err.name : 'unknown error') + '). The Sunny 16 Rule figure still works.';
       }
       showPhotoError(msg);
       return 'error';
-    })
-    .then(function (result) {
-      photoCaptureInFlight = false;
-      return result;
     });
 }
 
-// One-shot button: an immediate reading; harmless while polling is
-// on — it just takes a reading without disturbing the poll cycle.
-function meterWithPhoto() {
-  var btn = document.getElementById('cam-photo');
-  btn.disabled = true;
-  doPhotoCapture().then(function (result) {
-    if (result === 'no-camera') {
-      showPhotoError('Start the camera first, then tap “Meter with photo”.');
-    } else if (result === 'camera-gone') {
-      showPhotoError('The camera is no longer running. Start it again and retry.');
+// Request a capture. source is 'press' (the user tapped
+// "Meter with photo") or 'poll' (the 3-second poll tick).
+// A press is never lost: if a capture is already running, the press
+// is queued and a capture happens right after the current one
+// finishes. A poll tick is skipped when busy — it tries again on the
+// next tick. Returns a promise of the status ('ok' / 'error' /
+// 'no-camera' / 'camera-gone' / 'skipped').
+function requestPhotoCapture(source) {
+  if (photoCaptureInFlight) {
+    if (source === 'press') { photoCaptureQueue += 1; }
+    return Promise.resolve('skipped');
+  }
+  return startPhotoCapture(source);
+}
+
+// Start a capture and, when it settles, drain the queue. The
+// in-flight flag is cleared in a finally-style handler (both the
+// fulfilment and the rejection branch), so a hung, failed or
+// throwing capture can never wedge the button.
+function startPhotoCapture(source) {
+  photoCaptureInFlight = true;
+  updatePhotoButton();
+  var attempt;
+  try {
+    attempt = doPhotoCaptureAttempt();
+  } catch (e) {
+    attempt = Promise.resolve('error');
+    showPhotoError('Couldn’t take the photo (' + (e && e.message ? e.message : 'unknown error') + '). The Sunny 16 Rule figure still works.');
+  }
+  if (!attempt || typeof attempt.then !== 'function') {
+    attempt = Promise.resolve('error');
+  }
+  return attempt.then(function (result) {
+    finishPhotoCapture();
+    if (source === 'press') {
+      if (result === 'no-camera') {
+        showPhotoError('Start the camera first, then tap “Meter with photo”.');
+      } else if (result === 'camera-gone') {
+        showPhotoError('The camera is no longer running. Start it again and retry.');
+      }
     }
-    btn.disabled = false;
+    return result;
+  }, function (err) {
+    // doPhotoCaptureAttempt should never reject, but if anything
+    // unexpected throws, still clear the flag and drain the queue.
+    finishPhotoCapture();
+    showPhotoError('Couldn’t take the photo (' + (err && err.message ? err.message : 'unknown error') + '). The Sunny 16 Rule figure still works.');
+    return 'error';
   });
+}
+
+function finishPhotoCapture() {
+  photoCaptureInFlight = false;
+  updatePhotoButton();
+  // Drain the queue: a press that arrived while this capture ran
+  // gets its capture right away.
+  if (photoCaptureQueue > 0) {
+    photoCaptureQueue -= 1;
+    startPhotoCapture('press');
+  }
+}
+
+// The photo button is never disabled: a disabled button swallows
+// clicks in a real browser, so a press during a capture would be
+// lost before the page ever saw it. Instead the button stays live,
+// shows "Taking photo…" while a capture (or a queued press) is
+// pending, and every press is queued. It is forced enabled here so
+// no path can leave it stuck disabled.
+function updatePhotoButton() {
+  var btn = document.getElementById('cam-photo');
+  if (!btn) { return; }
+  btn.disabled = false;
+  btn.textContent = (photoCaptureInFlight || photoCaptureQueue > 0)
+    ? 'Taking photo…' : 'Meter with photo';
+}
+
+// One-shot button: every press is accepted. If a capture is already
+// running, the press is queued and a capture happens right after it
+// finishes — a press is never silently lost. Harmless while polling
+// is on: it just takes a reading without disturbing the poll cycle.
+function meterWithPhoto() {
+  requestPhotoCapture('press');
 }
 
 function updatePollButton() {
@@ -612,7 +749,7 @@ function updatePollButton() {
 
 function photoPollTick() {
   if (!photoPolling) { return; }
-  doPhotoCapture().then(function (result) {
+  requestPhotoCapture('poll').then(function (result) {
     if ((result === 'no-camera' || result === 'camera-gone') && photoPolling) {
       stopPhotoPolling();
       showPhotoError('The camera stopped, so photo polling stopped. Start the camera again to resume polling.');

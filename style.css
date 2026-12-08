@@ -69,6 +69,15 @@ header h1::after {
 /* The readout is half the screen wide, so the figure scales with the
    viewport and never overflows its column. */
 .meter-panel .readout { padding: 14px 8px 12px; }
+/* Both figures share one height so the f-stop/shutter rows sit on
+   the same line. The min-height tracks the big type (two lines at
+   clamp(26px, 10vw, 60px), line-height 1.05) plus the sub row and
+   padding, so the prompt fills the same figure slot before a photo
+   is taken and the layout stays aligned. */
+.meter-panel .readout,
+.meter-panel .prompt {
+  min-height: calc(clamp(26px, 10vw, 60px) * 2.1 + 64px);
+}
 .meter-panel .readout .big {
   font-size: clamp(26px, 10vw, 60px);
   letter-spacing: -1px;
@@ -77,8 +86,11 @@ header h1::after {
 .meter-panel .details .line { font-size: 15px; padding: 8px 2px; }
 .meter-panel .btn { font-size: 15px; padding: 12px 8px; }
 .prompt {
-  margin-top: 14px;
+  margin-top: 0;
   padding: 20px 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   text-align: center;
   color: var(--muted);
   font-size: 15px;
