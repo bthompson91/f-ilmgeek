@@ -392,6 +392,9 @@ function startCamera() {
     document.getElementById('cam-placeholder').hidden = true;
     document.getElementById('cam-start').hidden = true;
     document.getElementById('cam-stop').hidden = false;
+    document.getElementById('cam-photo').hidden = false;
+    document.getElementById('cam-poll').hidden = false;
+    updatePollButton();
     cameraTimer = setInterval(meterCamera, 500);
     meterCamera();
   }).catch(function (err) {
@@ -412,6 +415,7 @@ function startCamera() {
 }
 
 function stopCamera() {
+  stopPhotoPolling();
   if (cameraTimer) { clearInterval(cameraTimer); cameraTimer = null; }
   if (cameraStream) {
     cameraStream.getTracks().forEach(function (track) { track.stop(); });
@@ -423,10 +427,314 @@ function stopCamera() {
   document.getElementById('cam-placeholder').hidden = false;
   document.getElementById('cam-start').hidden = false;
   document.getElementById('cam-stop').hidden = true;
-  cameraReading = null;
+  document.getElementById('cam-photo').hidden = true;
+  document.getElementById('cam-poll').hidden = true;
+  photoReading = null;
+  document.getElementById('photo-block').hidden = true;
+  hidePhotoError();
   setText('cam-ev', 'EV — · luminance —');
   var ref = document.getElementById('c-wx-ref');
   if (ref) { ref.textContent = ''; }
+}
+
+// ---------- Photo meter (ImageCapture + EXIF) ----------
+// A true reading: take a still photo and read the exposure the camera
+// itself used (shutter, aperture, ISO) from the JPEG's EXIF data.
+// Needs ImageCapture (iOS 18.4+). The live meter above is an estimate;
+// this one measures what the camera actually did.
+var photoReading = null; // { ev100, fNumber, exposureTime, iso }
+
+// --- Minimal EXIF reader (no libraries) ---
+// Walk the JPEG segments to the APP1 Exif block, then read the Exif
+// sub-IFD (tag 0x8769 in IFD0) for ExposureTime (0x829A), FNumber
+// (0x829D) and ISOSpeedRatings (0x8827). Returns
+// { fNumber, exposureTime, iso } or null when the EXIF or any of the
+// three tags is missing.
+function parseExifExposure(buf) {
+  var view = new DataView(buf);
+  if (view.byteLength < 4 || view.getUint16(0, false) !== 0xFFD8) { return null; }
+  var off = 2;
+  while (off + 4 <= view.byteLength) {
+    if (view.getUint8(off) !== 0xFF) { return null; }
+    var marker = view.getUint8(off + 1);
+    if (marker === 0xFF) { off += 1; continue; } // padding byte
+    if (marker === 0xDA || marker === 0xD9) { break; } // SOS / EOI
+    var segLen = view.getUint16(off + 2, false);
+    if (segLen < 2 || off + 2 + segLen > view.byteLength) { return null; }
+    if (marker === 0xE1 && off + 10 <= view.byteLength &&
+        view.getUint32(off + 4, false) === 0x45786966 && // "Exif"
+        view.getUint16(off + 8, false) === 0x0000) {    // "\0\0"
+      return parseTiffExposure(view, off + 10);
+    }
+    off += 2 + segLen;
+  }
+  return null;
+}
+
+function parseTiffExposure(view, tiffOff) {
+  if (tiffOff + 8 > view.byteLength) { return null; }
+  var little;
+  var order = view.getUint16(tiffOff, false);
+  if (order === 0x4949) { little = true; }       // "II"
+  else if (order === 0x4D4D) { little = false; } // "MM"
+  else { return null; }
+  if (view.getUint16(tiffOff + 2, little) !== 42) { return null; }
+  var ifd0Off = view.getUint32(tiffOff + 4, little);
+  var subIfdOff = readIfdLong(view, tiffOff, ifd0Off, 0x8769, little);
+  if (subIfdOff === null) { return null; }
+  var fNum = readIfdRational(view, tiffOff, subIfdOff, 0x829D, little);
+  var expTime = readIfdRational(view, tiffOff, subIfdOff, 0x829A, little);
+  var iso = readIfdShort(view, tiffOff, subIfdOff, 0x8827, little);
+  if (fNum === null || expTime === null || iso === null) { return null; }
+  if (!(fNum > 0) || !(expTime > 0) || !(iso > 0)) { return null; }
+  return { fNumber: fNum, exposureTime: expTime, iso: iso };
+}
+
+// One 12-byte IFD entry: { type, count, valueOff } (valueOff points at
+// the 4-byte value/offset field), or null when the tag is absent.
+function ifdEntry(view, tiffOff, ifdOff, tag, little) {
+  if (ifdOff < 0 || tiffOff + ifdOff + 2 > view.byteLength) { return null; }
+  var count = view.getUint16(tiffOff + ifdOff, little);
+  for (var i = 0; i < count; i++) {
+    var e = tiffOff + ifdOff + 2 + i * 12;
+    if (e + 12 > view.byteLength) { return null; }
+    if (view.getUint16(e, little) === tag) {
+      return {
+        type: view.getUint16(e + 2, little),
+        count: view.getUint32(e + 4, little),
+        valueOff: e + 8
+      };
+    }
+  }
+  return null;
+}
+
+function readIfdLong(view, tiffOff, ifdOff, tag, little) {
+  var ent = ifdEntry(view, tiffOff, ifdOff, tag, little);
+  if (!ent || ent.type !== 4 || ent.count !== 1) { return null; }
+  return view.getUint32(ent.valueOff, little);
+}
+
+function readIfdRational(view, tiffOff, ifdOff, tag, little) {
+  var ent = ifdEntry(view, tiffOff, ifdOff, tag, little);
+  if (!ent || ent.type !== 5 || ent.count < 1) { return null; }
+  var off = tiffOff + view.getUint32(ent.valueOff, little);
+  if (off + 8 > view.byteLength) { return null; }
+  var num = view.getUint32(off, little);
+  var den = view.getUint32(off + 4, little);
+  if (!den) { return null; }
+  return num / den;
+}
+
+function readIfdShort(view, tiffOff, ifdOff, tag, little) {
+  var ent = ifdEntry(view, tiffOff, ifdOff, tag, little);
+  if (!ent || ent.type !== 3 || ent.count < 1) { return null; }
+  var off;
+  if (ent.count * 2 <= 4) { off = ent.valueOff; } // value stored inline
+  else { off = tiffOff + view.getUint32(ent.valueOff, little); }
+  if (off + 2 > view.byteLength) { return null; }
+  return view.getUint16(off, little);
+}
+
+// EV at ISO 100 from the camera's own exposure: the light that makes
+// the camera pick aperture N, shutter t at ISO S satisfies
+// EV100 = log2(N^2 / t) + log2(S / 100).
+function ev100FromExposure(fNumber, exposureTime, iso) {
+  return Math.log2((fNumber * fNumber) / exposureTime) + Math.log2(iso / 100);
+}
+
+function fmtF(n) {
+  var s = n.toFixed(1);
+  return s.slice(-2) === '.0' ? s.slice(0, -2) : s;
+}
+
+function fmtShutterSeconds(t) {
+  if (t >= 1) {
+    var whole = Math.round(t * 10) / 10;
+    return (whole % 1 === 0 ? whole.toFixed(0) : whole.toFixed(1)) + 's';
+  }
+  return '1/' + Math.round(1 / t);
+}
+
+function showPhotoError(msg) {
+  var el = document.getElementById('photo-error');
+  el.textContent = msg;
+  el.hidden = false;
+}
+
+function hidePhotoError() {
+  var el = document.getElementById('photo-error');
+  el.hidden = true;
+  el.textContent = '';
+}
+
+function renderPhoto() {
+  if (!photoReading) { return; }
+  // Re-resolve from the stored EV each time, so a settings change
+  // (ISO, mode, limits) re-computes the figure.
+  var ev10 = 10 * photoReading.ev100 + (ISO_STOPS[settings.isoIdx] - ISO_STOPS[0]);
+  var exp = resolveExposure(ev10, null, settings);
+  document.getElementById('photo-block').hidden = false;
+  setText('p-fstop', 'f/' + F_LABELS[exp.fIdx]);
+  setText('p-shutter', SHUTTERS[exp.tIdx].label);
+  setText('p-iso', 'ISO ' + ISO_LABELS[settings.isoIdx]);
+  setText('p-mode-tag', settings.mode === 1 ? 'Av' : (settings.mode === 2 ? 'Tv' : ''));
+  setText('p-raw', 'Camera used f/' + fmtF(photoReading.fNumber) + ', ' +
+    fmtShutterSeconds(photoReading.exposureTime) + ', ISO ' + photoReading.iso);
+  setText('p-ev', 'EV ' + photoReading.ev100.toFixed(1) +
+    ' at ISO 100 · true reading from the camera’s own exposure');
+}
+
+function blobToArrayBuffer(blob) {
+  if (blob.arrayBuffer) { return blob.arrayBuffer(); }
+  return new Promise(function (resolve, reject) {
+    var reader = new FileReader();
+    reader.onload = function () { resolve(reader.result); };
+    reader.onerror = function () { reject(reader.error || new Error('read failed')); };
+    reader.readAsArrayBuffer(blob);
+  });
+}
+
+// ---------- Photo meter polling ----------
+// Polling re-takes the photo and re-reads the EXIF every 3 seconds.
+// Each poll is a full photo capture, so this is a slow poll, not a
+// smooth live feed. The interval is fixed.
+var PHOTO_POLL_MS = 3000;
+var photoPollTimer = null; // interval id while polling, else null
+var photoPolling = false;
+var photoCaptureInFlight = false;
+
+// One photo capture + EXIF read. Resolves to 'ok' (reading updated),
+// 'error' (message already shown), 'skipped' (a capture was already
+// running), 'no-camera' (no stream) or 'camera-gone' (track ended).
+// Never throws. The caller reports 'no-camera' / 'camera-gone';
+// every other failure is shown here, identically for one-shot and
+// poll, so polling can keep going after a transient failure.
+function doPhotoCapture() {
+  if (photoCaptureInFlight) { return Promise.resolve('skipped'); }
+  if (!cameraStream) { return Promise.resolve('no-camera'); }
+  var tracks = cameraStream.getVideoTracks();
+  if (!tracks || !tracks.length || tracks[0].readyState === 'ended') {
+    return Promise.resolve('camera-gone');
+  }
+  if (typeof ImageCapture === 'undefined') {
+    showPhotoError('Photo metering isn’t supported in this browser — it needs ImageCapture (iOS 18.4 or later, or another browser with ImageCapture). The live camera meter above still works.');
+    return Promise.resolve('error');
+  }
+  var capture;
+  try {
+    capture = new ImageCapture(tracks[0]);
+  } catch (e) {
+    showPhotoError('Couldn’t open the photo capture (' + e.message + '). The live camera meter above still works.');
+    return Promise.resolve('error');
+  }
+  if (typeof capture.takePhoto !== 'function') {
+    showPhotoError('Photo metering isn’t supported in this browser — it needs ImageCapture (iOS 18.4 or later, or another browser with ImageCapture). The live camera meter above still works.');
+    return Promise.resolve('error');
+  }
+  hidePhotoError();
+  photoCaptureInFlight = true;
+  return capture.takePhoto()
+    .then(function (blob) { return blobToArrayBuffer(blob); })
+    .then(function (buf) {
+      // The camera may have stopped while the photo was in flight;
+      // don't resurrect a reading after that.
+      var live = cameraStream ? cameraStream.getVideoTracks() : null;
+      if (!live || !live.length || live[0].readyState === 'ended') {
+        return 'camera-gone';
+      }
+      var exp = parseExifExposure(buf);
+      if (!exp) {
+        showPhotoError('The photo had no usable exposure data — the camera didn’t record shutter, aperture or ISO in it. Try again, or use the live camera meter above.');
+        return 'error';
+      }
+      var ev100 = clamp(ev100FromExposure(exp.fNumber, exp.exposureTime, exp.iso), -6, 22);
+      photoReading = {
+        ev100: ev100,
+        fNumber: exp.fNumber,
+        exposureTime: exp.exposureTime,
+        iso: exp.iso
+      };
+      renderPhoto();
+      return 'ok';
+    })
+    .catch(function (err) {
+      var msg;
+      if (err && err.name === 'NotAllowedError') {
+        msg = 'The photo couldn’t be taken — camera access was denied. Allow camera access and try again.';
+      } else if (err && (err.name === 'NotFoundError' || err.name === 'NotReadableError')) {
+        msg = 'The camera is no longer available. Start it again and retry.';
+      } else {
+        msg = 'Couldn’t take the photo (' + (err && err.name ? err.name : 'unknown error') + '). The live camera meter above still works.';
+      }
+      showPhotoError(msg);
+      return 'error';
+    })
+    .then(function (result) {
+      photoCaptureInFlight = false;
+      return result;
+    });
+}
+
+// One-shot button: an immediate reading; harmless while polling is
+// on — it just takes a reading without disturbing the poll cycle.
+function meterWithPhoto() {
+  var btn = document.getElementById('cam-photo');
+  btn.disabled = true;
+  doPhotoCapture().then(function (result) {
+    if (result === 'no-camera') {
+      showPhotoError('Start the camera first, then tap “Meter with photo”.');
+    } else if (result === 'camera-gone') {
+      showPhotoError('The camera is no longer running. Start it again and retry.');
+    }
+    btn.disabled = false;
+  });
+}
+
+function updatePollButton() {
+  var btn = document.getElementById('cam-poll');
+  btn.textContent = photoPolling ? 'Poll: on' : 'Poll: off';
+  btn.classList.toggle('polling', photoPolling);
+}
+
+function photoPollTick() {
+  if (!photoPolling) { return; }
+  doPhotoCapture().then(function (result) {
+    if ((result === 'no-camera' || result === 'camera-gone') && photoPolling) {
+      stopPhotoPolling();
+      showPhotoError('The camera stopped, so photo polling stopped. Start the camera again to resume polling.');
+    }
+    // 'ok', 'error' and 'skipped' keep polling: a failed capture is
+    // transient (e.g. one photo with no EXIF), so the next tick
+    // tries again.
+  });
+}
+
+function startPhotoPolling() {
+  if (photoPolling) { return; }
+  if (!cameraStream) {
+    showPhotoError('Start the camera first, then turn polling on.');
+    return;
+  }
+  var tracks = cameraStream.getVideoTracks();
+  if (!tracks || !tracks.length || tracks[0].readyState === 'ended') {
+    showPhotoError('The camera is no longer running. Start it again and retry.');
+    return;
+  }
+  photoPolling = true;
+  updatePollButton();
+  photoPollTimer = setInterval(photoPollTick, PHOTO_POLL_MS);
+  photoPollTick(); // immediate reading, then every 3s
+}
+
+function stopPhotoPolling() {
+  if (photoPollTimer) { clearInterval(photoPollTimer); photoPollTimer = null; }
+  photoPolling = false;
+  updatePollButton();
+}
+
+function togglePhotoPoll() {
+  if (photoPolling) { stopPhotoPolling(); } else { startPhotoPolling(); }
 }
 
 // ---------- Tabs ----------
@@ -523,6 +831,7 @@ function syncModeRows() {
 function renderAll() {
   renderWeather();
   if (cameraStream) { meterCamera(); } else { renderCamera(); }
+  renderPhoto();
 }
 
 // ---------- Init ----------
@@ -531,6 +840,8 @@ document.getElementById('tab-camera').addEventListener('click', function () { sh
 document.getElementById('w-refresh').addEventListener('click', function () { fetchWeather(); });
 document.getElementById('cam-start').addEventListener('click', startCamera);
 document.getElementById('cam-stop').addEventListener('click', stopCamera);
+document.getElementById('cam-photo').addEventListener('click', meterWithPhoto);
+document.getElementById('cam-poll').addEventListener('click', togglePhotoPoll);
 window.addEventListener('pagehide', stopCamera);
 
 bindSettings();

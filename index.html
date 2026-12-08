@@ -44,6 +44,8 @@
     <div class="cam-controls">
       <button id="cam-start" class="btn">Use camera</button>
       <button id="cam-stop" class="btn secondary" hidden>Stop camera</button>
+      <button id="cam-photo" class="btn secondary" hidden>Meter with photo</button>
+      <button id="cam-poll" class="btn secondary" hidden>Poll: off</button>
     </div>
     <div class="error" id="cam-error" hidden></div>
     <div class="readout">
@@ -59,10 +61,26 @@
         <span class="slider-ends"><span>−3</span><span>+3 EV</span></span>
       </label>
     </div>
-    <p class="note">On iPhone/Safari this is an estimate: Safari gives the page no manual
+    <div class="photo-meter" id="photo-block" hidden>
+      <h3>Photo meter — true reading</h3>
+      <div class="readout">
+        <div class="big" id="p-fstop">f/16</div>
+        <div class="big" id="p-shutter">1/125</div>
+        <div class="sub"><span id="p-iso">ISO 100</span><span id="p-mode-tag" class="mode-tag"></span></div>
+      </div>
+      <div class="details">
+        <div class="line" id="p-raw">—</div>
+        <div class="line" id="p-ev">—</div>
+      </div>
+    </div>
+    <div class="error" id="photo-error" hidden></div>
+    <p class="note">On iPhone/Safari the live meter above is an estimate: Safari gives the page no manual
     exposure control, so the phone’s auto-exposure shifts the reading as the
     scene changes. Use the calibration slider to tune it against a scene
-    you know — e.g. a sunlit wall should read about EV 15 at ISO 100.</p>
+    you know — e.g. a sunlit wall should read about EV 15 at ISO 100. The
+    photo meter is different: it takes a still photo and reads the shutter,
+    aperture and ISO the camera actually used from the photo’s EXIF data, so
+    it is a true reading, not an estimate.</p>
     <div class="crossref" id="c-wx-ref"></div>
   </section>
 

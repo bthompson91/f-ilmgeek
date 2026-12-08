@@ -151,6 +151,11 @@ header h1::after {
   border: 1px solid var(--border);
 }
 .btn:active { opacity: 0.85; }
+.btn.polling {
+  background: var(--accent);
+  color: var(--accent-text);
+  border-color: var(--accent);
+}
 
 /* Camera viewfinder */
 .viewfinder {
@@ -182,8 +187,19 @@ header h1::after {
 }
 .placeholder[hidden] { display: none; }
 
-.cam-controls { display: flex; gap: 10px; }
-.cam-controls .btn { flex: 1; }
+.cam-controls { display: flex; gap: 10px; flex-wrap: wrap; }
+.cam-controls .btn { flex: 1; min-width: 100px; }
+
+/* Photo meter — a second readout under the live one. */
+.photo-meter { margin-top: 18px; }
+.photo-meter[hidden] { display: none; }
+.photo-meter h3 {
+  font-size: 14px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--muted);
+  margin: 0 0 8px;
+}
 
 .error {
   margin-top: 14px;

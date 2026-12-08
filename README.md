@@ -9,7 +9,9 @@ they can be compared:
   the current weather and sun times, then works out the exposure with
   the Sunny 16 rule, exactly as the watchface does.
 - **Camera** — samples the light through your phone's rear camera and
-  works out the exposure from the measured luminance.
+  works out the exposure from the measured luminance. A photo meter
+  reads the camera's own exposure from a still photo for a true
+  reading.
 
 Static, no framework, no build step, no external JS libraries. Just
 `index.html`, `app.js` and `style.css`.
@@ -89,6 +91,32 @@ meters agree on a scene they both read the same way.
 - The camera stops when you tap **Stop camera**, switch away, or
   close the page. If access is denied (or the browser can't open a
   camera), the page says so plainly instead of failing silently.
+
+### Photo meter — a true reading
+
+Tap **Meter with photo** while the camera is running. The page uses
+`ImageCapture.takePhoto()` to capture a still JPEG and reads the
+exposure the camera actually used — shutter speed, aperture and ISO —
+from the photo's EXIF data (parsed in plain JS, no libraries). From
+those three numbers it works out the scene's exposure value:
+
+```
+EV100 = log2(N² / t) + log2(ISO / 100)
+```
+
+and runs it through the same exposure maths as the other meters at
+your chosen ISO, mode and limits. The raw reading is shown too, e.g.
+"Camera used f/1.8, 1/60, ISO 100". Unlike the live meter, this is a
+true reading from the camera's own exposure, not an estimate — which
+is why it is the one to trust when the two disagree.
+
+It needs a browser with ImageCapture (iOS 18.4 or later). If the
+browser doesn't have it, or the photo carries no exposure data, the
+page says so plainly instead of failing silently.
+
+Turn on **Poll** and the page re-takes the photo and re-reads the
+EXIF every 3 seconds until you turn it off. Each poll is a full
+photo capture, so it is a slow poll, not a smooth live feed.
 
 ## Settings (shared by both meters)
 
