@@ -1,5 +1,5 @@
-// f/ebble web — Sunny 16 light meter (weather + camera).
-// A companion to the f/ebble Pebble watchface. No framework, no build
+// f/ilmgeek web — Sunny 16 light meter (weather + camera).
+// A companion to the f/ilmgeek Pebble watchface. No framework, no build
 // step, no external JS. The Sunny 16 logic is a direct port of
 // ~/workspace/pebble-lensman2/src/c/main.c (prv_condition, prv_exposure).
 'use strict';

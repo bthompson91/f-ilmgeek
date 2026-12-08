@@ -1,6 +1,6 @@
-# f/ebble web
+# f/ilmgeek web
 
-A web companion to the [f/ebble](https://apps.repebble.com/a2cbbfe1528a4652a375f7b4)
+A web companion to the [f/ilmgeek](https://apps.repebble.com/a2cbbfe1528a4652a375f7b4)
 Pebble watchface: a Sunny 16 light meter that runs in the browser. One
 screen, two figures side by side (aperture + shutter + ISO each) so
 they can be compared:
@@ -22,7 +22,7 @@ Any static server will do — the camera needs a secure context
 to test the camera figure:
 
 ```sh
-cd f-ebble-web
+cd f-ilmgeek
 python3 -m http.server 8000
 # open http://localhost:8000
 ```
