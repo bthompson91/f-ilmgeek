@@ -282,6 +282,33 @@ function renderWeather() {
 // ---------- Camera ----------
 var cameraStream = null;
 
+// Whether the camera is actually running (a stream with a live track).
+function cameraRunning() {
+  if (!cameraStream) { return false; }
+  var tracks = cameraStream.getVideoTracks();
+  return !!(tracks && tracks.length && tracks[0].readyState !== 'ended');
+}
+
+// All four camera buttons are always visible in the 2x2 grid; which
+// ones apply is shown with disabled, never hidden. Camera stopped:
+// only Use camera is enabled. Camera running: Use camera is disabled
+// and the other three are enabled.
+function syncCameraButtons() {
+  var running = cameraRunning();
+  var start = document.getElementById('cam-start');
+  var stop = document.getElementById('cam-stop');
+  var photo = document.getElementById('cam-photo');
+  var poll = document.getElementById('cam-poll');
+  if (start) { start.disabled = running; }
+  if (stop) { stop.disabled = !running; }
+  if (photo) {
+    photo.disabled = !running;
+    photo.textContent = (photoCaptureInFlight || photoCaptureQueue > 0)
+      ? 'Taking photo…' : 'Meter with photo';
+  }
+  if (poll) { poll.disabled = !running; }
+}
+
 function showCamError(msg) {
   var el = document.getElementById('cam-error');
   el.textContent = msg;
@@ -307,10 +334,7 @@ function startCamera() {
     video.srcObject = stream;
     video.play().catch(function () { /* play() can reject if not yet ready */ });
     document.getElementById('cam-placeholder').hidden = true;
-    document.getElementById('cam-start').hidden = true;
-    document.getElementById('cam-stop').hidden = false;
-    document.getElementById('cam-photo').hidden = false;
-    document.getElementById('cam-poll').hidden = false;
+    syncCameraButtons();
     updatePollButton();
   }).catch(function (err) {
     var msg;
@@ -340,10 +364,7 @@ function stopCamera() {
   video.pause();
   video.srcObject = null;
   document.getElementById('cam-placeholder').hidden = false;
-  document.getElementById('cam-start').hidden = false;
-  document.getElementById('cam-stop').hidden = true;
-  document.getElementById('cam-photo').hidden = true;
-  document.getElementById('cam-poll').hidden = true;
+  syncCameraButtons();
   photoReading = null;
   document.getElementById('p-prompt').hidden = false;
   document.getElementById('p-readout').hidden = true;
@@ -719,18 +740,15 @@ function finishPhotoCapture() {
   }
 }
 
-// The photo button is never disabled: a disabled button swallows
-// clicks in a real browser, so a press during a capture would be
-// lost before the page ever saw it. Instead the button stays live,
-// shows "Taking photo…" while a capture (or a queued press) is
-// pending, and every press is queued. It is forced enabled here so
-// no path can leave it stuck disabled.
+// The photo button stays enabled while the camera runs: a disabled
+// button swallows clicks, so a press during a capture would be lost
+// before the page ever saw it. Instead the button shows
+// "Taking photo…" while a capture (or a queued press) is pending, and
+// every press is queued. Its disabled state only reflects whether the
+// camera is running at all — it is never forced enabled here, so no
+// path can leave it enabled when the camera is stopped.
 function updatePhotoButton() {
-  var btn = document.getElementById('cam-photo');
-  if (!btn) { return; }
-  btn.disabled = false;
-  btn.textContent = (photoCaptureInFlight || photoCaptureQueue > 0)
-    ? 'Taking photo…' : 'Meter with photo';
+  syncCameraButtons();
 }
 
 // One-shot button: every press is accepted. If a capture is already
@@ -745,6 +763,7 @@ function updatePollButton() {
   var btn = document.getElementById('cam-poll');
   btn.textContent = photoPolling ? 'Poll: on' : 'Poll: off';
   btn.classList.toggle('polling', photoPolling);
+  btn.disabled = !cameraRunning();
 }
 
 function photoPollTick() {
