@@ -171,14 +171,15 @@ header h1::after {
   border-color: var(--accent);
 }
 
-/* Camera viewfinder */
+/* Camera viewfinder — full width, below the two figure panels. */
+.camera { margin-top: 12px; }
 .viewfinder {
   position: relative;
   background: #000;
   border: 1px solid var(--border);
   border-radius: 14px;
   overflow: hidden;
-  aspect-ratio: 4 / 3;
+  aspect-ratio: 16 / 9;
 }
 .viewfinder video {
   display: block;

@@ -59,7 +59,10 @@ as the sun moves.
 
 Tap **Use camera**. The page opens the rear camera (`facingMode:
 environment`) so you can aim the photo, then tap **Meter with
-photo**. The page uses `ImageCapture.takePhoto()` to capture a still
+photo**. The preview is full width, below the two figures, with the
+camera controls under it. The Camera EXIF figure slot is already at
+the top of its panel before any photo is taken, aligned with the
+Sunny 16 Rule figure. The page uses `ImageCapture.takePhoto()` to capture a still
 JPEG and reads the exposure the camera actually used — shutter speed,
 aperture and ISO — from the photo's EXIF data (parsed in plain JS, no
 libraries). From those three numbers it works out the scene's
