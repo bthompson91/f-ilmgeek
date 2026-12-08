@@ -23,16 +23,29 @@ body {
   line-height: 1.45;
   max-width: 720px;
   margin: 0 auto;
-  padding: 0 16px 32px;
+  padding: 0 16px 16px;
   -webkit-text-size-adjust: 100%;
+  /* One screen: the page is a column exactly one viewport tall, and
+     the camera preview flexes to fill whatever is left. */
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
 }
 
 a { color: var(--accent); }
 
-header { padding: 28px 0 8px; }
+header { padding: 16px 0 4px; }
 header h1 {
   margin: 0;
-  font-size: 34px;
+  font-size: 28px;
   font-weight: 800;
   letter-spacing: -0.5px;
 }
@@ -52,12 +65,14 @@ header h1::after {
   font-size: 15px;
 }
 
-/* Two figures side by side — never stacked. */
+/* Two figures side by side — never stacked. Positioned, so the
+   settings panels can overlay the figures without moving anything. */
 .meters {
+  position: relative;
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 12px;
-  margin-top: 18px;
+  margin-top: 12px;
 }
 .meter-panel h2 {
   font-size: 14px;
@@ -84,7 +99,6 @@ header h1::after {
 }
 .meter-panel .readout .sub { font-size: 15px; }
 .meter-panel .details .line { font-size: 15px; padding: 8px 2px; }
-.meter-panel .btn { font-size: 15px; padding: 12px 8px; }
 .prompt {
   margin-top: 0;
   padding: 20px 8px;
@@ -145,6 +159,117 @@ header h1::after {
 .details .line:last-child { border-bottom: none; }
 .details .status { color: var(--muted); font-weight: 500; font-size: 14px; }
 
+/* Tappable figure values — a dotted underline marks what opens a
+   settings panel (aperture, shutter, ISO). */
+.tap {
+  cursor: pointer;
+  text-decoration: underline dotted var(--muted);
+  text-underline-offset: 3px;
+}
+
+/* Settings panels — one overlay covering the figures, so opening a
+   panel never moves the buttons or preview and never makes the page
+   taller. Only one panel is visible at a time; tap the backdrop or
+   the × (or the same figure value again) to close. */
+.panel-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+}
+.panel-overlay[hidden] { display: none; }
+.panel-card {
+  width: 100%;
+  max-height: 100%;
+  overflow-y: auto;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 10px 12px 12px;
+}
+.panel-tabs {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.panel-tab {
+  flex: 1;
+  padding: 8px 4px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--muted);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.panel-tab.on {
+  background: var(--accent);
+  color: var(--accent-text);
+  border-color: var(--accent);
+}
+.panel-close {
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  font-size: 20px;
+  line-height: 1;
+  color: var(--muted);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.panel[hidden] { display: none; }
+.seg {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.seg button {
+  flex: 1;
+  padding: 9px 4px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.seg button.on {
+  background: var(--accent);
+  color: var(--accent-text);
+  border-color: var(--accent);
+}
+.panel-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.panel-row select {
+  flex: 1;
+  min-width: 0;
+  padding: 9px 8px;
+  font-size: 15px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.panel-row[hidden] { display: none; }
+.panel-note {
+  margin: 10px 2px 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 /* Hidden must win over .btn's display:block, or hidden buttons still render. */
 [hidden] { display: none !important; }
 
@@ -178,15 +303,24 @@ header h1::after {
   border-color: var(--accent);
 }
 
-/* Camera viewfinder — full width, below the two figure panels. */
-.camera { margin-top: 12px; }
+/* Camera viewfinder — full width, below the button row, flexing to
+   fill the rest of the screen. No fixed aspect: it is as tall as
+   fits once the header, figures and buttons have had their share. */
+.camera {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  margin-top: 12px;
+}
 .viewfinder {
   position: relative;
+  flex: 1;
+  min-height: 120px;
   background: #000;
   border: 1px solid var(--border);
   border-radius: 14px;
   overflow: hidden;
-  aspect-ratio: 16 / 9;
 }
 .viewfinder video {
   display: block;
@@ -209,23 +343,26 @@ header h1::after {
 }
 .placeholder[hidden] { display: none; }
 
-/* Four camera buttons, equal sizes — a single row of four. All four
-   are always visible; which ones apply is shown with disabled, never
-   hidden. Each button is a quarter of the row, so the labels wrap to
-   two lines at 14px and the shared row height keeps them equal. */
+/* Five buttons, equal sizes — a single row of five, above the preview.
+   Refresh weather is the fifth button; it is not a camera action, so it
+   is never disabled by the camera state. All five are always visible;
+   which camera buttons apply is shown with disabled, never hidden.
+   Each button is a fifth of the row, so the labels wrap at 12px and the
+   shared row height keeps them equal. */
 .cam-controls {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   grid-auto-rows: 1fr;
-  gap: 10px;
-  margin-top: 16px;
+  gap: 8px;
+  margin-top: 12px;
+  margin-bottom: 12px;
 }
 .cam-controls .btn {
   width: 100%;
   min-height: 64px;
   margin-top: 0;
-  padding: 12px 4px;
-  font-size: 14px;
+  padding: 12px 2px;
+  font-size: 12px;
   line-height: 1.25;
   display: flex;
   align-items: center;
@@ -245,74 +382,11 @@ header h1::after {
 }
 .error[hidden] { display: none; }
 
-.note {
-  margin: 14px 2px 0;
-  color: var(--muted);
-  font-size: 13px;
-  line-height: 1.55;
-}
-
-/* Settings */
-.settings { margin-top: 28px; }
-.settings h2 {
-  font-size: 14px;
-  text-transform: uppercase;
-  letter-spacing: 1px;
-  color: var(--muted);
-  margin: 0 0 8px;
-}
-.settings h3 {
-  font-size: 14px;
-  text-transform: uppercase;
-  letter-spacing: 1px;
-  color: var(--muted);
-  margin: 22px 0 8px;
-}
-.field {
-  display: block;
-  margin-bottom: 12px;
-  font-size: 16px;
-  font-weight: 600;
-}
-.field select {
-  display: block;
-  width: 100%;
-  margin-top: 6px;
-  padding: 12px;
-  font-size: 16px;
-  color: var(--text);
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-}
-fieldset.field {
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 12px 14px;
-  margin-bottom: 12px;
-}
-fieldset.field legend {
-  font-size: 16px;
-  font-weight: 600;
-  padding: 0 6px;
-}
-.radio {
-  display: block;
-  padding: 6px 0;
-  font-weight: 500;
-}
-.radio input {
-  margin-right: 8px;
-  accent-color: var(--accent);
-  transform: scale(1.25);
-}
-.field[hidden] { display: none; }
-
 footer {
-  margin-top: 32px;
+  margin-top: 12px;
   border-top: 1px solid var(--border);
-  padding-top: 16px;
+  padding-top: 8px;
   color: var(--muted);
-  font-size: 13px;
-  line-height: 1.6;
+  font-size: 12px;
+  line-height: 1.5;
 }

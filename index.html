@@ -19,16 +19,15 @@
     <section class="meter-panel" aria-label="Sunny 16 Rule">
       <h2>Sunny 16 Rule</h2>
       <div class="readout">
-        <div class="big" id="w-fstop">f/16</div>
-        <div class="big" id="w-shutter">1/125</div>
-        <div class="sub"><span id="w-iso">ISO 100</span><span id="w-mode-tag" class="mode-tag"></span></div>
+        <div class="big tap" id="w-fstop" data-panel="aper" tabindex="0" role="button" aria-label="Aperture settings">f/16</div>
+        <div class="big tap" id="w-shutter" data-panel="shut" tabindex="0" role="button" aria-label="Shutter settings">1/125</div>
+        <div class="sub"><span id="w-iso" class="tap" data-panel="iso" tabindex="0" role="button" aria-label="Film speed settings">ISO 100</span><span id="w-mode-tag" class="mode-tag"></span></div>
       </div>
       <div class="details">
         <div class="line" id="w-cond">—</div>
         <div class="line" id="w-sun">—</div>
         <div class="line status" id="w-status">Getting your location…</div>
       </div>
-      <button id="w-refresh" class="btn secondary">Refresh weather</button>
     </section>
 
     <!-- ============ Camera EXIF ============ -->
@@ -37,9 +36,9 @@
       <div class="prompt" id="p-prompt">Start the camera and tap “Meter with photo”.</div>
       <div id="p-readout" hidden>
         <div class="readout">
-          <div class="big" id="p-fstop">f/16</div>
-          <div class="big" id="p-shutter">1/125</div>
-          <div class="sub"><span id="p-iso">ISO 100</span><span id="p-mode-tag" class="mode-tag"></span></div>
+          <div class="big tap" id="p-fstop" data-panel="aper" tabindex="0" role="button" aria-label="Aperture settings">f/16</div>
+          <div class="big tap" id="p-shutter" data-panel="shut" tabindex="0" role="button" aria-label="Shutter settings">1/125</div>
+          <div class="sub"><span id="p-iso" class="tap" data-panel="iso" tabindex="0" role="button" aria-label="Film speed settings">ISO 100</span><span id="p-mode-tag" class="mode-tag"></span></div>
         </div>
         <div class="details">
           <div class="line" id="p-raw">—</div>
@@ -47,164 +46,176 @@
         </div>
       </div>
     </section>
+
+    <!-- ============ Settings panels (tap a figure value to open) ============ -->
+    <div class="panel-overlay" id="panel-overlay" hidden>
+      <div class="panel-card">
+        <div class="panel-tabs">
+          <button class="panel-tab" data-panel="aper">Aperture</button>
+          <button class="panel-tab" data-panel="shut">Shutter</button>
+          <button class="panel-tab" data-panel="iso">ISO</button>
+          <button class="panel-close" id="panel-close" aria-label="Close settings">×</button>
+        </div>
+
+        <div class="panel" id="panel-aper" hidden>
+          <div class="seg">
+            <button class="mode-btn" data-mode="0">Auto</button>
+            <button class="mode-btn" data-mode="1">Av</button>
+            <button class="mode-btn" data-mode="2">Tv</button>
+          </div>
+          <label class="panel-row" id="aper-lock-row" hidden>Locked aperture
+            <select id="set-aper">
+              <option value="0">f/1.4</option>
+              <option value="1">f/2</option>
+              <option value="2">f/2.8</option>
+              <option value="3">f/4</option>
+              <option value="4">f/5.6</option>
+              <option value="5" selected>f/8</option>
+              <option value="6">f/11</option>
+              <option value="7">f/16</option>
+              <option value="8">f/22</option>
+            </select>
+          </label>
+          <label class="panel-row">Widest aperture
+            <select id="set-fmin">
+              <option value="0" selected>f/1.4</option>
+              <option value="1">f/2</option>
+              <option value="2">f/2.8</option>
+              <option value="3">f/4</option>
+              <option value="4">f/5.6</option>
+              <option value="5">f/8</option>
+              <option value="6">f/11</option>
+              <option value="7">f/16</option>
+              <option value="8">f/22</option>
+            </select>
+          </label>
+          <label class="panel-row">Narrowest aperture
+            <select id="set-fmax">
+              <option value="0">f/1.4</option>
+              <option value="1">f/2</option>
+              <option value="2">f/2.8</option>
+              <option value="3">f/4</option>
+              <option value="4">f/5.6</option>
+              <option value="5">f/8</option>
+              <option value="6">f/11</option>
+              <option value="7">f/16</option>
+              <option value="8" selected>f/22</option>
+            </select>
+          </label>
+          <p class="panel-note">Limits apply to the value the app picks, not a locked value.</p>
+        </div>
+
+        <div class="panel" id="panel-shut" hidden>
+          <div class="seg">
+            <button class="mode-btn" data-mode="0">Auto</button>
+            <button class="mode-btn" data-mode="1">Av</button>
+            <button class="mode-btn" data-mode="2">Tv</button>
+          </div>
+          <label class="panel-row" id="shut-lock-row" hidden>Locked shutter
+            <select id="set-shut">
+              <option value="0">1/4000</option>
+              <option value="1">1/2000</option>
+              <option value="2">1/1000</option>
+              <option value="3">1/500</option>
+              <option value="4">1/250</option>
+              <option value="5" selected>1/125</option>
+              <option value="6">1/60</option>
+              <option value="7">1/30</option>
+              <option value="8">1/15</option>
+              <option value="9">1/8</option>
+              <option value="10">1/4</option>
+              <option value="11">1/2</option>
+              <option value="12">1s</option>
+              <option value="13">2s</option>
+              <option value="14">4s</option>
+              <option value="15">8s</option>
+              <option value="16">15s</option>
+              <option value="17">30s</option>
+            </select>
+          </label>
+          <label class="panel-row">Slowest shutter
+            <select id="set-tslow">
+              <option value="0">1/4000</option>
+              <option value="1">1/2000</option>
+              <option value="2">1/1000</option>
+              <option value="3">1/500</option>
+              <option value="4">1/250</option>
+              <option value="5">1/125</option>
+              <option value="6">1/60</option>
+              <option value="7">1/30</option>
+              <option value="8">1/15</option>
+              <option value="9">1/8</option>
+              <option value="10">1/4</option>
+              <option value="11">1/2</option>
+              <option value="12">1s</option>
+              <option value="13">2s</option>
+              <option value="14">4s</option>
+              <option value="15">8s</option>
+              <option value="16">15s</option>
+              <option value="17" selected>30s</option>
+            </select>
+          </label>
+          <label class="panel-row">Fastest shutter
+            <select id="set-tfast">
+              <option value="0" selected>1/4000</option>
+              <option value="1">1/2000</option>
+              <option value="2">1/1000</option>
+              <option value="3">1/500</option>
+              <option value="4">1/250</option>
+              <option value="5">1/125</option>
+              <option value="6">1/60</option>
+              <option value="7">1/30</option>
+              <option value="8">1/15</option>
+              <option value="9">1/8</option>
+              <option value="10">1/4</option>
+              <option value="11">1/2</option>
+              <option value="12">1s</option>
+              <option value="13">2s</option>
+              <option value="14">4s</option>
+              <option value="15">8s</option>
+              <option value="16">15s</option>
+              <option value="17">30s</option>
+            </select>
+          </label>
+          <p class="panel-note">Limits apply to the value the app picks, not a locked value.</p>
+        </div>
+
+        <div class="panel" id="panel-iso" hidden>
+          <div class="seg">
+            <button class="iso-btn" data-iso="0">100</button>
+            <button class="iso-btn" data-iso="1">200</button>
+            <button class="iso-btn" data-iso="2">400</button>
+            <button class="iso-btn" data-iso="3">800</button>
+            <button class="iso-btn" data-iso="4">1600</button>
+          </div>
+          <p class="panel-note">Film speed, shared by both figures.</p>
+        </div>
+      </div>
+    </div>
   </div>
 
-  <!-- ============ Camera preview + controls (full width) ============ -->
+  <!-- ============ Camera controls + preview (full width) ============ -->
   <section class="camera" aria-label="Camera preview">
-    <div class="viewfinder">
-      <video id="cam-video" playsinline muted autoplay></video>
-      <div id="cam-placeholder" class="placeholder">Point the camera at your scene.<br>Tap “Use camera” to start.</div>
-    </div>
     <div class="cam-controls">
       <button id="cam-start" class="btn">Use camera</button>
       <button id="cam-stop" class="btn secondary" disabled>Stop camera</button>
       <button id="cam-photo" class="btn secondary" disabled>Meter with photo</button>
       <button id="cam-poll" class="btn secondary" disabled>Poll: off</button>
+      <button id="w-refresh" class="btn secondary">Refresh weather</button>
+    </div>
+    <div class="viewfinder">
+      <video id="cam-video" playsinline muted autoplay></video>
+      <div id="cam-placeholder" class="placeholder">Point the camera at your scene.<br>Tap “Use camera” to start.</div>
     </div>
     <div class="error" id="cam-error" hidden></div>
     <div class="error" id="photo-error" hidden></div>
   </section>
 
-  <!-- ============ Shared settings ============ -->
-  <section class="settings">
-    <h2>Settings</h2>
-
-    <label class="field">Film speed (ISO)
-      <select id="set-iso">
-        <option value="0">ISO 100</option>
-        <option value="1">ISO 200</option>
-        <option value="2">ISO 400</option>
-        <option value="3">ISO 800</option>
-        <option value="4">ISO 1600</option>
-      </select>
-    </label>
-
-    <fieldset class="field">
-      <legend>Exposure mode</legend>
-      <label class="radio"><input type="radio" name="mode" value="0" checked> Auto</label>
-      <label class="radio"><input type="radio" name="mode" value="1"> Aperture priority</label>
-      <label class="radio"><input type="radio" name="mode" value="2"> Shutter priority</label>
-    </fieldset>
-
-    <label class="field" id="set-aper-row" hidden>Aperture
-      <select id="set-aper">
-        <option value="0">f/1.4</option>
-        <option value="1">f/2</option>
-        <option value="2">f/2.8</option>
-        <option value="3">f/4</option>
-        <option value="4">f/5.6</option>
-        <option value="5" selected>f/8</option>
-        <option value="6">f/11</option>
-        <option value="7">f/16</option>
-        <option value="8">f/22</option>
-      </select>
-    </label>
-
-    <label class="field" id="set-shut-row" hidden>Shutter
-      <select id="set-shut">
-        <option value="0">1/4000</option>
-        <option value="1">1/2000</option>
-        <option value="2">1/1000</option>
-        <option value="3">1/500</option>
-        <option value="4">1/250</option>
-        <option value="5" selected>1/125</option>
-        <option value="6">1/60</option>
-        <option value="7">1/30</option>
-        <option value="8">1/15</option>
-        <option value="9">1/8</option>
-        <option value="10">1/4</option>
-        <option value="11">1/2</option>
-        <option value="12">1s</option>
-        <option value="13">2s</option>
-        <option value="14">4s</option>
-        <option value="15">8s</option>
-        <option value="16">15s</option>
-        <option value="17">30s</option>
-      </select>
-    </label>
-
-    <h3>F-stop limits</h3>
-    <label class="field">Widest aperture
-      <select id="set-fmin">
-        <option value="0" selected>f/1.4</option>
-        <option value="1">f/2</option>
-        <option value="2">f/2.8</option>
-        <option value="3">f/4</option>
-        <option value="4">f/5.6</option>
-        <option value="5">f/8</option>
-        <option value="6">f/11</option>
-        <option value="7">f/16</option>
-        <option value="8">f/22</option>
-      </select>
-    </label>
-    <label class="field">Narrowest aperture
-      <select id="set-fmax">
-        <option value="0">f/1.4</option>
-        <option value="1">f/2</option>
-        <option value="2">f/2.8</option>
-        <option value="3">f/4</option>
-        <option value="4">f/5.6</option>
-        <option value="5">f/8</option>
-        <option value="6">f/11</option>
-        <option value="7">f/16</option>
-        <option value="8" selected>f/22</option>
-      </select>
-    </label>
-
-    <h3>Shutter limits</h3>
-    <label class="field">Slowest shutter
-      <select id="set-tslow">
-        <option value="0">1/4000</option>
-        <option value="1">1/2000</option>
-        <option value="2">1/1000</option>
-        <option value="3">1/500</option>
-        <option value="4">1/250</option>
-        <option value="5">1/125</option>
-        <option value="6">1/60</option>
-        <option value="7">1/30</option>
-        <option value="8">1/15</option>
-        <option value="9">1/8</option>
-        <option value="10">1/4</option>
-        <option value="11">1/2</option>
-        <option value="12">1s</option>
-        <option value="13">2s</option>
-        <option value="14">4s</option>
-        <option value="15">8s</option>
-        <option value="16">15s</option>
-        <option value="17" selected>30s</option>
-      </select>
-    </label>
-    <label class="field">Fastest shutter
-      <select id="set-tfast">
-        <option value="0" selected>1/4000</option>
-        <option value="1">1/2000</option>
-        <option value="2">1/1000</option>
-        <option value="3">1/500</option>
-        <option value="4">1/250</option>
-        <option value="5">1/125</option>
-        <option value="6">1/60</option>
-        <option value="7">1/30</option>
-        <option value="8">1/15</option>
-        <option value="9">1/8</option>
-        <option value="10">1/4</option>
-        <option value="11">1/2</option>
-        <option value="12">1s</option>
-        <option value="13">2s</option>
-        <option value="14">4s</option>
-        <option value="15">8s</option>
-        <option value="16">15s</option>
-        <option value="17">30s</option>
-      </select>
-    </label>
-    <p class="note">Limits apply to the shutter or aperture the app picks for
-    you, not to a locked value.</p>
-  </section>
 </main>
 
 <footer>
   <p>Companion to the <a href="https://apps.repebble.com/a2cbbfe1528a4652a375f7b4">f/ebble</a>
-  Pebble watchface. Weather from <a href="https://open-meteo.com/">Open-Meteo</a>.
-  Nothing leaves your device except the weather request.</p>
+  Pebble watchface · Weather: <a href="https://open-meteo.com/">Open-Meteo</a></p>
 </footer>
 
 <script src="app.js"></script>

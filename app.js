@@ -289,10 +289,11 @@ function cameraRunning() {
   return !!(tracks && tracks.length && tracks[0].readyState !== 'ended');
 }
 
-// All four camera buttons are always visible in a single row of four;
-// which ones apply is shown with disabled, never hidden. Camera stopped:
-// only Use camera is enabled. Camera running: Use camera is disabled
-// and the other three are enabled.
+// All five buttons are always visible in a single row of five, above the
+// preview; which ones apply is shown with disabled, never hidden.
+// Refresh weather is not a camera action, so it is never disabled here.
+// Camera stopped: only Use camera is enabled. Camera running: Use camera
+// is disabled and the other three camera buttons are enabled.
 function syncCameraButtons() {
   var running = cameraRunning();
   var start = document.getElementById('cam-start');
@@ -806,6 +807,108 @@ function togglePhotoPoll() {
   if (photoPolling) { stopPhotoPolling(); } else { startPhotoPolling(); }
 }
 
+// ---------- Settings panels (tap a figure value to open) ----------
+// The settings live behind taps on the figure values: aperture opens
+// the aperture panel (mode + locked aperture + aperture limits),
+// shutter opens the shutter panel (mode + locked shutter + shutter
+// limits), ISO opens the ISO picker. Only one panel is open at a
+// time; the panel overlays the figures, so opening one never moves
+// the buttons or preview and never makes the page taller.
+var openPanelName = null; // 'aper' | 'shut' | 'iso' | null
+
+function openPanel(name) {
+  openPanelName = name;
+  document.getElementById('panel-overlay').hidden = false;
+  document.getElementById('panel-aper').hidden = (name !== 'aper');
+  document.getElementById('panel-shut').hidden = (name !== 'shut');
+  document.getElementById('panel-iso').hidden = (name !== 'iso');
+  var tabs = document.getElementsByClassName('panel-tab');
+  for (var i = 0; i < tabs.length; i++) {
+    tabs[i].classList.toggle('on', tabs[i].getAttribute('data-panel') === name);
+  }
+  syncPanelState();
+}
+
+function closePanel() {
+  openPanelName = null;
+  document.getElementById('panel-overlay').hidden = true;
+}
+
+function togglePanel(name) {
+  if (openPanelName === name) { closePanel(); } else { openPanel(name); }
+}
+
+function setMode(mode) {
+  settings.mode = mode;
+  saveSettings();
+  syncPanelState();
+  renderAll();
+}
+
+// Keep every mode button (both panels), every ISO button, and the
+// lock rows in sync with the settings: a lock row only shows when
+// its mode is the active one.
+function syncPanelState() {
+  var modeBtns = document.getElementsByClassName('mode-btn');
+  for (var i = 0; i < modeBtns.length; i++) {
+    modeBtns[i].classList.toggle('on',
+      parseInt(modeBtns[i].getAttribute('data-mode'), 10) === settings.mode);
+  }
+  var isoBtns = document.getElementsByClassName('iso-btn');
+  for (var j = 0; j < isoBtns.length; j++) {
+    isoBtns[j].classList.toggle('on',
+      parseInt(isoBtns[j].getAttribute('data-iso'), 10) === settings.isoIdx);
+  }
+  document.getElementById('aper-lock-row').hidden = (settings.mode !== 1);
+  document.getElementById('shut-lock-row').hidden = (settings.mode !== 2);
+}
+
+function bindPanels() {
+  // Figure values are the tap targets (Sunny 16 and Camera EXIF both).
+  var taps = document.getElementsByClassName('tap');
+  for (var i = 0; i < taps.length; i++) {
+    (function (el) {
+      var name = el.getAttribute('data-panel');
+      el.addEventListener('click', function () { togglePanel(name); });
+      el.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); togglePanel(name); }
+      });
+    })(taps[i]);
+  }
+  // Tabs switch panels without closing; the × and the backdrop close.
+  var tabs = document.getElementsByClassName('panel-tab');
+  for (var j = 0; j < tabs.length; j++) {
+    (function (el) {
+      el.addEventListener('click', function () { openPanel(el.getAttribute('data-panel')); });
+    })(tabs[j]);
+  }
+  document.getElementById('panel-close').addEventListener('click', closePanel);
+  document.getElementById('panel-overlay').addEventListener('click', function (e) {
+    if (e.target === this) { closePanel(); }
+  });
+  // Mode segmented buttons (one set in each of the aperture/shutter panels).
+  var modeBtns = document.getElementsByClassName('mode-btn');
+  for (var k = 0; k < modeBtns.length; k++) {
+    (function (el) {
+      el.addEventListener('click', function () {
+        setMode(parseInt(el.getAttribute('data-mode'), 10) || 0);
+      });
+    })(modeBtns[k]);
+  }
+  // ISO picker buttons.
+  var isoBtns = document.getElementsByClassName('iso-btn');
+  for (var m = 0; m < isoBtns.length; m++) {
+    (function (el) {
+      el.addEventListener('click', function () {
+        settings.isoIdx = parseInt(el.getAttribute('data-iso'), 10) || 0;
+        saveSettings();
+        syncPanelState();
+        renderAll();
+      });
+    })(isoBtns[m]);
+  }
+}
+
 // ---------- Settings UI ----------
 function setText(id, text) {
   var el = document.getElementById(id);
@@ -813,22 +916,8 @@ function setText(id, text) {
 }
 
 function bindSettings() {
-  var iso = document.getElementById('set-iso');
-  iso.value = String(settings.isoIdx);
-  iso.addEventListener('change', function () {
-    settings.isoIdx = parseInt(iso.value, 10) || 0;
-    saveSettings(); renderAll();
-  });
-
-  var modeRadios = document.getElementsByName('mode');
-  for (var i = 0; i < modeRadios.length; i++) {
-    modeRadios[i].checked = (parseInt(modeRadios[i].value, 10) === settings.mode);
-    modeRadios[i].addEventListener('change', function () {
-      settings.mode = parseInt(document.querySelector('input[name="mode"]:checked').value, 10) || 0;
-      saveSettings(); syncModeRows(); renderAll();
-    });
-  }
-
+  // The limit/lock selects live inside the panels now, but they are
+  // the same selects with the same ids, so this wiring is unchanged.
   var aper = document.getElementById('set-aper');
   aper.value = String(settings.aperIdx);
   aper.addEventListener('change', function () {
@@ -864,11 +953,6 @@ function bindLimit(id, key) {
   });
 }
 
-function syncModeRows() {
-  document.getElementById('set-aper-row').hidden = (settings.mode !== 1);
-  document.getElementById('set-shut-row').hidden = (settings.mode !== 2);
-}
-
 function renderAll() {
   renderWeather();
   renderPhoto();
@@ -883,7 +967,8 @@ document.getElementById('cam-poll').addEventListener('click', togglePhotoPoll);
 window.addEventListener('pagehide', stopCamera);
 
 bindSettings();
-syncModeRows();
+bindPanels();
+syncPanelState();
 fetchWeather();
 // The condition depends on the time of day, so re-render every minute
 // even between weather fetches; refetch the weather every 30 minutes.

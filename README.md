@@ -59,12 +59,14 @@ as the sun moves.
 
 Tap **Use camera**. The page opens the rear camera (`facingMode:
 environment`) so you can aim the photo, then tap **Meter with
-photo**. The preview is full width, below the two figures, with the
-camera controls under it. All four camera buttons (Use camera, Stop
-camera, Meter with photo, Poll) are always visible in a single row of
-four, all the same size; the ones that don't apply right now are greyed out —
+photo**. Below the two figures is a single row of five buttons, all
+the same size — Use camera, Stop camera, Meter with photo, Poll and
+Refresh weather — with the camera preview full width below the row.
+The camera buttons that don't apply right now are greyed out —
 Use camera while the camera runs, the other three while it is
-stopped. The Camera EXIF figure slot is already at
+stopped. Refresh weather is always available: it re-fetches the
+weather and updates the Sunny 16 Rule figure, whether the camera is
+running or not. The Camera EXIF figure slot is already at
 the top of its panel before any photo is taken, aligned with the
 Sunny 16 Rule figure. The page uses `ImageCapture.takePhoto()` to capture a still
 JPEG and reads the exposure the camera actually used — shutter speed,
@@ -94,6 +96,20 @@ photo capture, so it is a slow poll, not a smooth live feed.
 
 ## Settings (shared by both figures)
 
+There is no always-visible settings block — the settings live behind
+taps on the figure values (marked with a dotted underline). Tap a
+value and its panel opens over the figures; tap the same value
+again, tap outside the panel, or tap the × to close it. Only one
+panel is open at a time, and the tabs at the top switch between
+them:
+
+- Tap the **aperture** (f-stop) → aperture panel: exposure mode
+  (Auto / Av / Tv), the locked aperture, and the aperture limits
+  (widest / narrowest).
+- Tap the **shutter** → shutter panel: exposure mode, the locked
+  shutter, and the shutter limits (slowest / fastest).
+- Tap the **ISO** → ISO picker: 100 / 200 / 400 / 800 / 1600.
+
 Saved in `localStorage`, so they survive a reload:
 
 - **Film speed (ISO):** 100 / 200 / 400 / 800 / 1600.
@@ -105,3 +121,10 @@ Saved in `localStorage`, so they survive a reload:
 
 The limits clamp the value the app *picks* — never a locked value. A
 lock is an explicit choice, so it is always honoured.
+
+## One screen
+
+The whole app fits on one phone screen without scrolling: header,
+the two figures side by side, the single row of five buttons, and
+the camera preview, which flexes to fill whatever space is left
+(it is not fixed at 16:9).
